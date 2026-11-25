@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>楼梯动画 · 固定步长评测</title>
+<script type="importmap">
+{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
+</script>
+<p id="status">正在采集动画轨迹…</p>
+<script type="module">
+  try {
+    const { evaluate } = await import('./evaluate.js');
+    const result = await evaluate();
+    const response = await fetch('./result', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(result)});
+    if (!response.ok) throw new Error('评测服务返回 HTTP ' + response.status);
+    document.querySelector('#status').textContent = '采集完成';
+  } catch (error) {
+    const message = error.stack || String(error);
+    document.querySelector('#status').textContent = message;
+    await fetch('./result', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({error: message})});
+  }
+</script>
+</html>
