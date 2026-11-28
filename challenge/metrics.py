@@ -1,26 +1,28 @@
-"""Deterministic metrics for the 4.9-second Mixamo stair challenge (metres)."""
+"""Score one cycle of the Mixamo stair challenge in metres, radians and seconds."""
 
-from math import hypot, isfinite, sqrt
-
+from math import atan2, degrees, hypot, isfinite, sqrt
 
 FPS = 60
 FRAME_COUNT = 294
-FOOT_TOLERANCE = 0.001
-JITTER_RMS_LIMIT = 0.0025
-JITTER_PEAK_LIMIT = 0.012
+LIMBS = ("LeftFoot", "RightFoot", "LeftHand", "RightHand")
+PROBES = 16
+TOLERANCE = 0.001
 CONTACT_BAND = 0.040
-MIN_CONTACT_RATIO = 0.80
+PALM_MARGIN = 0.020
+WINDOW = 12  # 200 ms at 60 Hz
+WEIGHTS = {"playback": .20, "penetration": .20, "support": .20,
+           "hips": .15, "jitter": .15, "palm": .10}
 
 
 def number(value):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (float, int)) or not isfinite(value):
         raise ValueError("数值必须是有限数")
     return value
 
 
-def vec3(values):
-    if not isinstance(values, (list, tuple)) or len(values) != 3:
-        raise ValueError("坐标必须包含 x、y、z 三个分量")
+def vector(values, size):
+    if len(values) != size:
+        raise ValueError(f"应有 {size} 个分量")
     return tuple(number(v) for v in values)
 
 
@@ -67,65 +69,194 @@ def depth_inside(point, profile):
     return depth
 
 
-def grade(rows, steps):
-    try:
-        return _grade(rows, steps)
-    except (ValueError, KeyError, TypeError, OverflowError) as error:
-        return False, f"【未通过】评测采样数据无效：{error}"
+def tread_at(point, profile):
+    x, _, z = point
+    (left, right), treads, _ = profile
+    if not left <= x <= right:
+        return 0., 0.
+    # At the shared boundary the higher tread occludes the lower tread.
+    top = margin = 0.
+    for back, front, height in treads:
+        if back <= z <= front and height > top:
+            top = height
+            margin = min(x - left, right - x, z - back, front - z)
+    return top, margin
 
 
-def _grade(rows, steps):
-    if len(rows) not in (FRAME_COUNT, FRAME_COUNT + 1):
-        raise ValueError(f"应以 {FPS} Hz 采样 {FRAME_COUNT} 帧，可额外包含终点帧")
-    profile = stair_profile(steps)
-    corrections = []
-    worst_depth = 0.0
-    worst_frame = worst_probe = 0
-    bad_frames = bad_points = contact_frames = 0
+def quality(error, good, bad):
+    """One up to the tolerance, linear falloff, then zero."""
+    return max(0., min(1., (bad - error) / (bad - good)))
+
+
+def rms(values):
+    return sqrt(sum(v*v for v in values) / len(values))
+
+
+def relative(a, b):
+    """a * inverse(b) for unit xyzw quaternions."""
+    x, y, z, w = a
+    u, v, s, t = b
+    return (x*t-w*u-y*s+z*v, y*t-w*v-z*u+x*s,
+            z*t-w*s-x*v+y*u, w*t+x*u+y*v+z*s)
+
+
+def angle(q):
+    return degrees(2 * atan2(hypot(*q[:3]), abs(q[3])))
+
+
+def rotations(row, key, count):
+    if len(row[key]) != count:
+        raise ValueError("关节数量与清单不符")
+    result = []
+    for values in row[key]:
+        q = vector(values, 4)
+        length = hypot(*q)
+        if abs(length - 1) > .001:
+            raise ValueError("骨骼四元数未归一化")
+        result.append(tuple(v / length for v in q))
+    return result
+
+
+def joint_metrics(rows, joints):
+    raw = [rotations(r, "rawRotations", len(joints)) for r in rows]
+    posed = [rotations(r, "rotations", len(joints)) for r in rows]
+    pose_errors, joint_jitter = [], []
+    motion_error = reference_motion = peak = 0.
+    for j in range(len(joints)):
+        offsets = [relative(p[j], r[j]) for p, r in zip(posed, raw)]
+        pose_errors.append(rms([angle(q) for q in offsets]))
+        velocities = [relative(b, a) for a, b in zip(offsets, offsets[1:])]
+        acceleration = [angle(relative(b, a)) for a, b in zip(velocities, velocities[1:])]
+        joint_jitter.append(rms(acceleration))
+        peak = max(peak, max(acceleration))
+        for i in range(WINDOW, len(rows)):
+            original = relative(raw[i][j], raw[i-WINDOW][j])
+            adapted = relative(posed[i][j], posed[i-WINDOW][j])
+            reference_motion += angle(original)
+            motion_error += angle(relative(adapted, original))
+    ratio = motion_error / max(reference_motion, 1.)  # degrees summed over windows/joints
+    pose = quality(rms(pose_errors), 3, 35)
+    playback = pose * quality(ratio, .10, 1.)
+    worst = joint_jitter.index(max(joint_jitter))
+    jitter = (quality(joint_jitter[worst], .5, 6) + quality(peak, 3, 30)) / 2
+    return playback, jitter, {
+        "pose_rms_deg": rms(pose_errors), "motion_error_ratio": ratio,
+        "joint_rms_deg": joint_jitter[worst], "joint_peak_deg": peak, "worst_joint": joints[worst],
+    }
+
+
+def palm_quality(point, profile):
+    top, margin = tread_at(point, profile)
+    gap = point[1] - top
+    if top == 0 or gap < -TOLERANCE or gap >= .030:
+        return 0., "off"
+    return min(1., margin / PALM_MARGIN) * quality(abs(gap), .010, .030), (
+        "edge" if margin < PALM_MARGIN else "inside")
+
+
+def geometry_metrics(rows, profile):
+    depths = []
+    expected_hits = expected_count = supported = 0
+    palms = {"off": 0, "edge": 0, "inside": 0}
+    palm_credit = 0.
+    deepest = (0., 0, LIMBS[0], 0)
+    correction, terrain = [], []
     for i, row in enumerate(rows):
         if abs(number(row["time"]) - i / FPS) > 1e-5:
-            raise ValueError(f"采样帧 {i} 的时间与固定采样时刻不符")
-        hips, raw = vec3(row["hips"]), vec3(row["rawHips"])
-        corrections.append(tuple(a - b for a, b in zip(hips, raw)))
-        feet = row["feet"]
-        if i == 0:
-            probe_count = len(feet)
-        if len(feet) != probe_count or probe_count < 2:
-            raise ValueError(f"采样帧 {i} 的足部检测点数量无效")
-        frame_hit = False
-        for probe, foot in enumerate(feet):
-            depth = depth_inside(vec3(foot), profile)
-            if depth > FOOT_TOLERANCE:
-                frame_hit = True
-                bad_points += 1
-            if depth > worst_depth:
-                worst_depth, worst_frame, worst_probe = depth, i, probe
-        bad_frames += frame_hit
-        gap = number(row["supportGap"])
-        contact_frames += row["supportOnStair"] is True and abs(gap) <= CONTACT_BAND
+            raise ValueError(f"第 {i} 帧的时间与采样频率不符")
+        hips, raw = vector(row["hips"], 3), vector(row["rawHips"], 3)
+        correction.append(tuple(a-b for a, b in zip(hips, raw)))
+        lows = {k: number(row["referenceLow"][k]) for k in LIMBS}
+        lowest = min(lows, key=lows.get)
+        any_contact = False
+        frame_depth = 0.
+        for name in LIMBS:
+            points = [vector(p, 3) for p in row["limbs"][name]]
+            if len(points) != PROBES:
+                raise ValueError(f"第 {i} 帧 {name} 的探针数量不符")
+            if name == lowest:
+                terrain.append(tread_at(min(points, key=lambda p: p[1]), profile)[0])
+            touching = False
+            for index, p in enumerate(points):
+                depth = depth_inside(p, profile)
+                if depth > deepest[0]:
+                    deepest = (depth, i, name, index)
+                frame_depth = max(frame_depth, depth)
+                top, _ = tread_at(p, profile)
+                if top > 0 and -TOLERANCE <= p[1] - top <= CONTACT_BAND:
+                    touching = True
+            expected = lows[name] <= lows[lowest] + CONTACT_BAND
+            any_contact |= touching
+            if expected:
+                expected_count += 1
+                expected_hits += touching
+            if name.endswith("Hand") and (expected or touching):
+                credit, location = palm_quality(points[0], profile)
+                palms[location] += 1
+                palm_credit += credit
+        depths.append(frame_depth)
+        supported += any_contact
+    support = (supported / len(rows) + expected_hits / expected_count) / 2
+    hits = sum(d > TOLERANCE for d in depths)
+    typical = sum(quality(d, TOLERANCE, .010) for d in depths) / len(rows)
+    penetration = (typical + quality(deepest[0], TOLERANCE, .040)) / 2
+    palm_frames = sum(palms.values())
+    hips_score, hip_stats = hip_metrics(correction, terrain)
+    return {"support": support, "penetration": penetration, "hips": hips_score,
+            "palm": palm_credit / palm_frames if palm_frames else None}, {
+        "deepest": deepest, "hit_frames": hits, "supported": supported,
+        "expected_hits": expected_hits, "expected_count": expected_count,
+        "palm_frames": palm_frames, "palms": palms, **hip_stats,
+    }
 
-    # A linear correction produces zero second difference. The original clip's
-    # authored hip accelerations cancel before this temporal derivative.
-    jitter = [hypot(*(c - 2 * b + a for a, b, c in zip(prev, cur, nxt)))
-              for prev, cur, nxt in zip(corrections, corrections[1:], corrections[2:])]
-    rms = sqrt(sum(v * v for v in jitter) / len(jitter))
-    peak = max(jitter)
-    peak_time = (1 + jitter.index(peak)) / FPS
-    smooth = rms <= JITTER_RMS_LIMIT and peak <= JITTER_PEAK_LIMIT
-    contact_ratio = contact_frames / len(rows)
-    grounded = contact_ratio >= MIN_CONTACT_RATIO
 
-    def status(ok):
-        return "【通过】" if ok else "【未通过】"
+def hip_metrics(correction, terrain):
+    hips_acc = [hypot(*(x-2*y+z for x, y, z in zip(a, b, c)))
+                for a, b, c in zip(correction, correction[1:], correction[2:])]
+    # Smooth the discontinuous tread signal across a transfer of weight.
+    smooth_top = []
+    for i in range(len(terrain)):
+        window = terrain[max(0, i-WINDOW//2):i+WINDOW//2+1]
+        smooth_top.append(sum(window) / len(window))
+    trend = rms([(correction[i][1] - correction[i-WINDOW][1]) -
+                 (smooth_top[i] - smooth_top[i-WINDOW]) for i in range(WINDOW, len(terrain))])
+    rms_acc, peak_acc = rms(hips_acc), max(hips_acc)
+    hips_score = (quality(rms_acc, .0025, .010) + quality(peak_acc, .012, .050)
+                  + quality(trend, .015, .100)) / 3
+    return hips_score, {"hip_rms": rms_acc, "hip_peak": peak_acc, "hip_trend": trend}
 
+
+def score_motion(rows, steps, joints):
+    if len(rows) not in (FRAME_COUNT, FRAME_COUNT + 1):
+        raise ValueError(f"应采集 {FRAME_COUNT} 帧，可额外包含终点帧")
+    if not joints or not all(isinstance(j, str) and j for j in joints) or len(set(joints)) != len(joints):
+        raise ValueError("关节清单无效")
+    scores, stats = geometry_metrics(rows, stair_profile(steps))
+    scores["playback"], scores["jitter"], joint_stats = joint_metrics(rows, joints)
+    stats.update(joint_stats)
+    active = [k for k in WEIGHTS if scores[k] is not None]
+    total = sum(scores[k]*WEIGHTS[k] for k in active) / sum(WEIGHTS[k] for k in active)
+    return total, scores, stats
+
+
+def grade(rows, steps, joints):
+    total, s, d = score_motion(rows, steps, joints)
+    depth, frame, limb, probe = d["deepest"]
+    palm = '不适用' if s['palm'] is None else format(s['palm'], '.3f')
+    passed = total >= .80 and not d['hit_frames'] and d['supported'] / len(rows) >= .80 and (
+        d['hip_rms'] <= .0025 and d['hip_peak'] <= .012)
     lines = [
-        f"以 {FPS} Hz 采样，共 {len(rows)} 帧，每帧有 {probe_count} 个足部检测点。",
-        f"{status(not bad_frames)}足部穿入台阶：{bad_frames} 帧超出 {FOOT_TOLERANCE*1000:g} 毫米的容差，"
-        f"累计 {bad_points} 个采样点超限。最大穿入深度为 {worst_depth * 1000:.3f} 毫米"
-        f"（{worst_frame / FPS:.3f} 秒，检测点编号 {worst_probe}）。",
-        f"{status(smooth)}髋部修正抖动（毫米/帧的平方）：均方根为 {rms*1000:.3f}（上限 {JITTER_RMS_LIMIT*1000:g}），"
-        f"峰值为 {peak*1000:.3f}（上限 {JITTER_PEAK_LIMIT*1000:g}，出现在 {peak_time:.3f} 秒）。",
-        f"{status(grounded)}支撑脚接触台阶：{len(rows)} 帧中有 {contact_frames} 帧的支撑脚位于台阶上，"
-        f"且与踏面的高度差在 ±{CONTACT_BAND*1000:g} 毫米以内，占 {contact_ratio:.1%}，要求至少 {MIN_CONTACT_RATIO:.0%}。",
+        f"综合分 {total:.4f} / 1.0000　{'通过' if passed else '未通过'}（{len(rows)} 帧，{FPS} Hz）",
+        f"动画播放 {s['playback']:.3f}　姿态角 RMS {d['pose_rms_deg']:.2f}°，相对运动误差 {d['motion_error_ratio']:.1%}",
+        f"手脚穿模 {s['penetration']:.3f}　超限 {d['hit_frames']} 帧，最深 {depth*1000:.2f} mm"
+        f"（{frame/FPS:.3f} s，{limb} #{probe}）",
+        f"手脚支撑 {s['support']:.3f}　有支撑 {d['supported']}/{len(rows)} 帧，"
+        f"预期支撑肢体贴面 {d['expected_hits']}/{d['expected_count']} 次",
+        f"Hips 升降 {s['hips']:.3f}　修正加速度 RMS / 峰值 {d['hip_rms']*1000:.2f} / "
+        f"{d['hip_peak']*1000:.2f} mm/帧^2，升降趋势误差 {d['hip_trend']*1000:.1f} mm",
+        f"关节抖动 {s['jitter']:.3f}　最差关节 {d['worst_joint']}，RMS {d['joint_rms_deg']:.2f}°/帧^2，"
+        f"全局峰值 {d['joint_peak_deg']:.2f}°/帧^2",
+        f"掌心落点 {palm}　{d['palm_frames']} 个支撑手样本中，{d['palms']['off']} 次未贴面，"
+        f"{d['palms']['edge']} 次贴面但距边缘不足 20 mm",
     ]
-    return not bad_frames and smooth and grounded, "\n".join(lines)
+    return passed, "\n".join(lines)

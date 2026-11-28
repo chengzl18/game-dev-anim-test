@@ -164,7 +164,7 @@ def main():
         payload = collect(find_browser(args.browser), args.timeout, args.solution)
         if "error" in payload:
             raise RuntimeError(str(payload["error"]))
-        passed, report = grade(payload["rows"], payload["steps"])
+        passed, report = grade(payload["rows"], payload["steps"], payload["joints"])
         print(report)
         return 0 if passed else 1
     except (OSError, RuntimeError, KeyError, ValueError, TypeError) as exc:

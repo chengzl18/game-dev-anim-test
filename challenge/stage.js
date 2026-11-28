@@ -43,7 +43,7 @@ export async function createStage() {
   });
   if (!hips) throw new Error('模型缺少 Hips 骨骼');
   const adapt = createAdapter({ dancer, hips, steps, duration });
-  function pose(time, dt) {
+  function pose(time, dt, sampleOriginal) {
     // Restore the previous unmodified pose so procedural offsets never accumulate.
     for (const state of nodes) {
       state.node.position.copy(state.position);
@@ -59,6 +59,7 @@ export async function createStage() {
     }
     dancer.updateMatrixWorld(true);
     const rawHips = hips.getWorldPosition(new THREE.Vector3());
+    if (sampleOriginal) sampleOriginal();
     adapt({ time, dt });
     dancer.updateMatrixWorld(true);
     return rawHips;
