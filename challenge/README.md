@@ -7,12 +7,13 @@
 在本目录执行：
 
 ```sh
-python test.py
+python test.py --default
+python test.py --chatgpt
 ```
 
 需要 Python 3.8+ 和已安装的桌面 Chrome、Edge 或 Chromium。Three.js 和模型已随题提供，只使用 Python 标准库。脚本自行启动本地 HTTP 服务和无头浏览器。浏览器路径可用 `python test.py --browser "/path/to/browser"` 指定。退出码 0 表示通过，1 表示指标未达标，2 表示运行错误。
 
-要观看效果，在本目录运行 `python -m http.server 8000 --bind 127.0.0.1`，打开 [本地预览](http://127.0.0.1:8000/)。可旋转视角、暂停和拖动进度条。预览和评测使用同一份 `stage.js`、`solution.js` 和 GLB。
+要观看效果，在仓库根目录运行 `python -m http.server 8000 --bind 127.0.0.1`，打开 [空适配器预览](http://127.0.0.1:8000/?solution=default) 或 [ChatGPT 预览](http://127.0.0.1:8000/?solution=chatgpt)。可旋转视角、暂停和拖动进度条。预览和评测使用同一份场景、所选适配器和 GLB。
 
 ## 实现接口
 

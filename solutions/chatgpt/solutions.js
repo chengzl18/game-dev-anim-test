@@ -17,7 +17,7 @@ function clip(input, count, output, axis, boundary, sign) {
   return size;
 }
 
-export function makeGrounding(dancer, steps) {
+export function createAdapter({ dancer, steps }) {
   const meshes = [];
   dancer.traverse(mesh => {
     if (!mesh.isMesh) return;

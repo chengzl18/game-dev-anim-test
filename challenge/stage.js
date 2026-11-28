@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createAdapter } from './solution.js';
 
 export async function createStage() {
+  const solution = new URLSearchParams(window.location.search).get('solution') || 'default';
+  if (!/^[a-zA-Z0-9_-]+$/.test(solution)) throw new Error('无效的解答名称');
+  const { createAdapter } = solution === 'default'
+    ? await import('./solution.js')
+    : await import(`../solutions/${solution}/solutions.js`);
   const scene = new THREE.Scene();
   const stone = new THREE.MeshStandardMaterial({ color: 0x858e89, roughness: 0.93 });
   const steps = [];

@@ -48,7 +48,7 @@ def make_handler(results):
                           ".js": "text/javascript", ".glb": "model/gltf-binary"}
 
         def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=str(ROOT), **kwargs)
+            super().__init__(*args, directory=str(ROOT.parent), **kwargs)
 
         def log_message(self, format, *args):
             pass
@@ -61,7 +61,7 @@ def make_handler(results):
                 pass
 
         def do_POST(self):
-            if self.path != "/result":
+            if self.path != "/challenge/result":
                 self.send_error(404)
                 return
             try:
@@ -100,7 +100,7 @@ def browser_directory():
                     time.sleep(0.15)
 
 
-def collect(browser, timeout):
+def collect(browser, timeout, solution):
     results = queue.Queue()
     with ThreadingHTTPServer(("127.0.0.1", 0), make_handler(results)) as server:
         port = server.server_address[1]
@@ -114,7 +114,7 @@ def collect(browser, timeout):
                         "--disable-background-timer-throttling",
                         "--disable-renderer-backgrounding",
                         f"--user-data-dir={Path(temp) / 'profile'}",
-                        f"http://127.0.0.1:{port}/evaluate.html"]
+                        f"http://127.0.0.1:{port}/challenge/evaluate.html?solution={solution}"]
                 with log_path.open("wb") as log:
                     proc = subprocess.Popen(args, stdout=log, stderr=log,
                                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -152,11 +152,17 @@ def main():
     parser.add_argument("--browser", help="Chrome, Chromium or Edge executable")
     parser.add_argument("--timeout", type=int, default=120,
                         help="maximum browser runtime in seconds (default 120)")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--default", dest="solution", action="store_const", const="default",
+                       help="use the empty challenge adapter (default)")
+    modes.add_argument("--chatgpt", dest="solution", action="store_const", const="chatgpt",
+                       help="use solutions/chatgpt/solutions.js")
+    parser.set_defaults(solution="default")
     args = parser.parse_args()
     if args.timeout < 1:
         parser.error("--timeout must be positive")
     try:
-        payload = collect(find_browser(args.browser), args.timeout)
+        payload = collect(find_browser(args.browser), args.timeout, args.solution)
         if "error" in payload:
             raise RuntimeError(str(payload["error"]))
         passed, report = grade(payload["rows"], payload["steps"])
