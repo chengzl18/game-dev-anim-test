@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,26 @@ from metrics import grade
 
 
 ROOT = Path(__file__).resolve().parent
+SOLUTIONS = ROOT.parent / "solutions"
+ADAPTER_FILES = ("solutions.js", "solution.js")
+RESERVED_FLAGS = {"default", "browser", "timeout", "list"}
+
+
+def find_solutions():
+    """Map each solutions/<name>/ folder to the adapter file it provides."""
+    found = {}
+    if not SOLUTIONS.is_dir():
+        return found
+    for folder in sorted(SOLUTIONS.iterdir()):
+        if not folder.is_dir() or folder.name in RESERVED_FLAGS:
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", folder.name):
+            continue
+        for name in ADAPTER_FILES:
+            if (folder / name).is_file():
+                found[folder.name] = name
+                break
+    return found
 
 
 def find_browser(requested):
@@ -154,10 +175,19 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--default", dest="solution", action="store_const", const="default",
                        help="use the empty challenge adapter (default)")
-    modes.add_argument("--chatgpt", dest="solution", action="store_const", const="chatgpt",
-                       help="use solutions/chatgpt/solutions.js")
+    solutions = find_solutions()
+    for name, file in solutions.items():
+        modes.add_argument(f"--{name}", dest="solution", action="store_const", const=name,
+                           help=f"use solutions/{name}/{file}")
+    parser.add_argument("--list", action="store_true",
+                        help="list the available solutions and exit")
     parser.set_defaults(solution="default")
     args = parser.parse_args()
+    if args.list:
+        print("default (challenge/solution.js)")
+        for name, file in solutions.items():
+            print(f"{name} (solutions/{name}/{file})")
+        return 0
     if args.timeout < 1:
         parser.error("--timeout 必须大于零")
     try:

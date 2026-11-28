@@ -1,0 +1,27 @@
+git branch -M main
+git remote add origin https://github.com/chengzl18/game-dev-anim-test.git
+git push -u origin main
+
+
+python test.py就是计算空模板
+cd F:\vscodeProjects\game-dev-anim-test; python -m http.server 8000 --bind 127.0.0.1
+
+
+```sh
+python test.py --default
+python test.py --chatgpt
+```
+http://127.0.0.1:8000/?solution=chatgpt
+http://127.0.0.1:8000/?solution=default
+
+评测：1. 动画正常播放（对比骨骼角度就行）
+2. 无穿模，这个很简单，用脚上的点看看在不在楼梯的闭包里
+3. 无腾空？脚不踩空气？？
+4. 或者直接把点标一下？
+5. hips也要自然上升？
+6. 关节抖动？关节与原关节角度差。
+7. 性能开销：额外的计算是否足够高性能？降低了帧率？
+8. 是否overfit了一个动画，再换一个动画看看穿不穿模
+9. 手撑地的时候是否在台阶的边缘？？？
+变强了？==> 找更难的case?
+

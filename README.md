@@ -22,6 +22,8 @@ Prompt:
 请在 challenge/solution.js 中实现 createAdapter，让角色在 11 级楼梯上按原速完成整段霹雳舞，保留原动作的节奏和姿态，只做适应台阶所需的修正。
 该承重的手或脚要贴住踏面，手脚穿入台阶不得超过 1 mm；手撑地时，掌心应落在踏面内，距边缘至少 20 mm。骨盆应随台阶平顺升降，各关节应保留原动画中的发力和急停，避免引入额外抖动。
 
+challenge/solution.js最终复制到solutions/gpt6.2astra。然后还原原来的solution.js
+
 how to serve:
 
 python -m http.server 8000 --bind 127.0.0.1

@@ -1,12 +1,25 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+const ADAPTER_FILES = ['solutions.js', 'solution.js'];
+
+async function loadSolution(solution) {
+  if (solution === 'default') return import('./solution.js');
+  const folder = new URL(`../solutions/${solution}/`, import.meta.url);
+  for (const file of ADAPTER_FILES) {
+    const url = new URL(file, folder);
+    const response = await fetch(url, {method: 'HEAD'});
+    if (response.ok) return import(url.href);
+  }
+  throw new Error(`找不到 solutions/${solution}/solutions.js 或 solution.js`);
+}
+
 export async function createStage() {
   const solution = new URLSearchParams(window.location.search).get('solution') || 'default';
-  if (!/^[a-zA-Z0-9_-]+$/.test(solution)) throw new Error('无效的解答名称');
-  const { createAdapter } = solution === 'default'
-    ? await import('./solution.js')
-    : await import(`../solutions/${solution}/solutions.js`);
+  if (!/^(?!\.)[a-zA-Z0-9_.-]+$/.test(solution)) throw new Error('无效的解答名称');
+  const { createAdapter } = await loadSolution(solution);
+  if (typeof createAdapter !== 'function')
+    throw new Error(`解答 ${solution} 没有导出 createAdapter`);
   const scene = new THREE.Scene();
   const stone = new THREE.MeshStandardMaterial({ color: 0x858e89, roughness: 0.93 });
   const steps = [];
