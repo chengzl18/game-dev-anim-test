@@ -6,6 +6,6 @@ import sys
 
 
 if __name__ == "__main__":
-    challenge = Path(__file__).resolve().parent / "challenge"
-    sys.path.insert(0, str(challenge))
-    runpy.run_path(str(challenge / "test.py"), run_name="__main__")
+    grader = Path(__file__).resolve().parent / "grader"
+    sys.path.insert(0, str(grader))
+    runpy.run_path(str(grader / "test.py"), run_name="__main__")

@@ -24,13 +24,20 @@ Prompt:
 
 challenge/solution.js最终复制到solutions/gpt6.2astra。然后还原原来的solution.js
 
+请在 challenge/solution.js 中实现 createAdapter，让角色在 11 级楼梯上按原速完成整段霹雳舞，保留原动作的节奏和姿态，只做适应台阶所需的修正。
+该承重的手或脚要贴住踏面，手脚穿入台阶不得超过 1 mm；手撑地时，掌心应落在踏面内，距边缘至少 20 mm。骨盆应随台阶平顺升降，各关节应保留原动画中的发力和急停，避免引入额外抖动。
+
+challenge/solution.js最终复制到solutions/deepseekv4.1flash。然后还原原来的solution.js
+
 how to serve:
 
 python -m http.server 8000 --bind 127.0.0.1
 
 
-## 运行评测
+## 发题与评测
 
-在仓库根目录执行 `python test.py --default` 使用原题的空适配器 `challenge/solution.js`，执行 `python test.py --chatgpt` 使用 `solutions/chatgpt/solutions.js`。省略参数时使用空适配器。两种模式共享 `challenge/` 中的场景、模型和评分规则。
+将 `stair-animation-challenge.zip` 解压到独立的 agent 工作区，并将文件读取权限限制在该工作区。开发者仓库和 Git 历史保留在评测端。[题目说明](challenge/README.md) 包含接口和本地预览方法。
 
-启动上面的 HTTP 服务后，打开 [ChatGPT 预览](http://127.0.0.1:8000/?solution=chatgpt) 或 [空适配器预览](http://127.0.0.1:8000/?solution=default)。[题目说明](challenge/README.md) 包含接口和评分标准。
+收回 `solution.js` 后，保存为 `solutions/<名称>/solution.js`。在仓库根目录运行 `python test.py --list` 查看可用名称，运行 `python test.py --<名称>` 评测提交，或运行 `python test.py --default` 评测题目模板。需要 Python 3.8+ 和桌面 Chrome、Edge 或 Chromium，可用 `--browser` 指定可执行文件。
+
+每次评测都在临时目录组合题目、选定解答和浏览器采样脚本，结束后自动清理。评分逻辑和 [评分细则](grader/README.md) 保存在 `grader/`。运行 `python grader/test_metrics.py` 可检查评分逻辑。

@@ -63,13 +63,13 @@ def find_browser(requested):
     raise RuntimeError("找不到 Chrome、Edge 或 Chromium，请用 --browser 指定浏览器路径。")
 
 
-def make_handler(results):
+def make_handler(results, site):
     class Handler(SimpleHTTPRequestHandler):
         extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
                           ".js": "text/javascript", ".glb": "model/gltf-binary"}
 
         def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=str(ROOT.parent), **kwargs)
+            super().__init__(*args, directory=str(site), **kwargs)
 
         def log_message(self, format, *args):
             pass
@@ -122,8 +122,22 @@ def browser_directory():
 
 
 def collect(browser, timeout, solution):
+    with tempfile.TemporaryDirectory(prefix="stairs-site-") as directory:
+        site = Path(directory)
+        challenge = site / "challenge"
+        shutil.copytree(ROOT.parent / "challenge", challenge)
+        for name in ("evaluate.html", "evaluate.js"):
+            shutil.copy2(ROOT / name, challenge / name)
+        if solution != "default":
+            target = site / "solutions" / solution
+            target.parent.mkdir()
+            shutil.copytree(SOLUTIONS / solution, target)
+        return collect_from_site(browser, timeout, solution, site)
+
+
+def collect_from_site(browser, timeout, solution, site):
     results = queue.Queue()
-    with ThreadingHTTPServer(("127.0.0.1", 0), make_handler(results)) as server:
+    with ThreadingHTTPServer(("127.0.0.1", 0), make_handler(results, site)) as server:
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
