@@ -14,13 +14,13 @@ MIN_CONTACT_RATIO = 0.80
 
 def number(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
-        raise ValueError("expected a finite number")
+        raise ValueError("数值必须是有限数")
     return value
 
 
 def vec3(values):
     if not isinstance(values, (list, tuple)) or len(values) != 3:
-        raise ValueError("expected an xyz vector")
+        raise ValueError("坐标必须包含 x、y、z 三个分量")
     return tuple(number(v) for v in values)
 
 
@@ -34,19 +34,19 @@ def stair_profile(steps):
             number(step[key]) for key in ("left", "right", "back", "front", "height")
         )
         if left >= right or back >= front or height <= 0:
-            raise ValueError("invalid step dimensions")
+            raise ValueError("台阶尺寸无效")
         if index == 0:
             bounds = left, right
             risers.append((back, 0.0, height))
         else:
             prev_front, prev_height = treads[-1][1:]
             if (left, right) != bounds or abs(back - prev_front) > 1e-7:
-                raise ValueError("expected a contiguous staircase of uniform width")
+                raise ValueError("台阶必须连续且等宽")
             back = prev_front
             risers.append((back, min(height, prev_height), max(height, prev_height)))
         treads.append((back, front, height))
     if not treads:
-        raise ValueError("missing steps")
+        raise ValueError("缺少台阶数据")
     risers.append((front, 0.0, height))
     return bounds, treads, risers
 
@@ -71,12 +71,12 @@ def grade(rows, steps):
     try:
         return _grade(rows, steps)
     except (ValueError, KeyError, TypeError, OverflowError) as error:
-        return False, f"FAIL invalid evaluation trace: {error}"
+        return False, f"【未通过】评测采样数据无效：{error}"
 
 
 def _grade(rows, steps):
     if len(rows) not in (FRAME_COUNT, FRAME_COUNT + 1):
-        raise ValueError(f"expected {FRAME_COUNT} samples at {FPS} Hz (optional last endpoint)")
+        raise ValueError(f"应以 {FPS} Hz 采样 {FRAME_COUNT} 帧，可额外包含终点帧")
     profile = stair_profile(steps)
     corrections = []
     worst_depth = 0.0
@@ -84,14 +84,14 @@ def _grade(rows, steps):
     bad_frames = bad_points = contact_frames = 0
     for i, row in enumerate(rows):
         if abs(number(row["time"]) - i / FPS) > 1e-5:
-            raise ValueError(f"sample {i} did not use the fixed animation clock")
+            raise ValueError(f"采样帧 {i} 的时间与固定采样时刻不符")
         hips, raw = vec3(row["hips"]), vec3(row["rawHips"])
         corrections.append(tuple(a - b for a, b in zip(hips, raw)))
         feet = row["feet"]
         if i == 0:
             probe_count = len(feet)
         if len(feet) != probe_count or probe_count < 2:
-            raise ValueError(f"invalid foot-probe count at sample {i}")
+            raise ValueError(f"采样帧 {i} 的足部检测点数量无效")
         frame_hit = False
         for probe, foot in enumerate(feet):
             depth = depth_inside(vec3(foot), profile)
@@ -116,17 +116,16 @@ def _grade(rows, steps):
     grounded = contact_ratio >= MIN_CONTACT_RATIO
 
     def status(ok):
-        return "PASS" if ok else "FAIL"
+        return "【通过】" if ok else "【未通过】"
 
     lines = [
-        f"Sampled {len(rows)} poses at {FPS} Hz; {probe_count} foot probes/pose.",
-        f"{status(not bad_frames)} foot penetration: {bad_frames} offending frames, "
-        f"{bad_points} offending samples; max {worst_depth * 1000:.3f} mm "
-        f"(t={worst_frame / FPS:.3f}s probe={worst_probe}; tolerance {FOOT_TOLERANCE*1000:g} mm).",
-        f"{status(smooth)} hips correction jitter: RMS {rms*1000:.3f}, peak {peak*1000:.3f} "
-        f"mm/frame^2 (t={peak_time:.3f}s; limits {JITTER_RMS_LIMIT*1000:g}, "
-        f"{JITTER_PEAK_LIMIT*1000:g}).",
-        f"{status(grounded)} support guard: {contact_frames}/{len(rows)} poses "
-        f"({contact_ratio:.1%}) within +/-{CONTACT_BAND*1000:g} mm, required {MIN_CONTACT_RATIO:.0%}.",
+        f"以 {FPS} Hz 采样，共 {len(rows)} 帧，每帧有 {probe_count} 个足部检测点。",
+        f"{status(not bad_frames)}足部穿入台阶：{bad_frames} 帧超出 {FOOT_TOLERANCE*1000:g} 毫米的容差，"
+        f"累计 {bad_points} 个采样点超限。最大穿入深度为 {worst_depth * 1000:.3f} 毫米"
+        f"（{worst_frame / FPS:.3f} 秒，检测点编号 {worst_probe}）。",
+        f"{status(smooth)}髋部修正抖动（毫米/帧的平方）：均方根为 {rms*1000:.3f}（上限 {JITTER_RMS_LIMIT*1000:g}），"
+        f"峰值为 {peak*1000:.3f}（上限 {JITTER_PEAK_LIMIT*1000:g}，出现在 {peak_time:.3f} 秒）。",
+        f"{status(grounded)}支撑脚接触台阶：{len(rows)} 帧中有 {contact_frames} 帧的支撑脚位于台阶上，"
+        f"且与踏面的高度差在 ±{CONTACT_BAND*1000:g} 毫米以内，占 {contact_ratio:.1%}，要求至少 {MIN_CONTACT_RATIO:.0%}。",
     ]
     return not bad_frames and smooth and grounded, "\n".join(lines)

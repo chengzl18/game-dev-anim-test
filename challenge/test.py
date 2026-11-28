@@ -39,7 +39,7 @@ def find_browser(requested):
         path = shutil.which(str(candidate)) or str(candidate)
         if Path(path).is_file() and os.access(path, os.X_OK):
             return str(Path(path).resolve())
-    raise RuntimeError("Chrome/Edge/Chromium unavailable. Use --browser PATH.")
+    raise RuntimeError("找不到 Chrome、Edge 或 Chromium，请用 --browser 指定浏览器路径。")
 
 
 def make_handler(results):
@@ -67,12 +67,12 @@ def make_handler(results):
             try:
                 length = int(self.headers.get("Content-Length", 0))
                 if not 0 < length <= 32 * 1024 * 1024:
-                    raise ValueError("Invalid result payload size")
+                    raise ValueError("结果数据大小无效")
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict):
-                    raise ValueError("Expected a JSON object from the evaluator")
+                    raise ValueError("评测程序应返回 JSON 对象")
             except (ValueError, OSError) as exc:
-                payload = {"error": f"Invalid evaluator response: {exc}"}
+                payload = {"error": f"评测程序返回的数据无效：{exc}"}
             self.send_response(204)
             self.end_headers()
             results.put(payload)
@@ -95,7 +95,7 @@ def browser_directory():
                 break
             except OSError:
                 if attempt == 19:
-                    print(f"Warning: temporary browser profile still in use: {path}", file=sys.stderr)
+                    print(f"警告：浏览器仍在使用临时配置目录 {path}", file=sys.stderr)
                 else:
                     time.sleep(0.15)
 
@@ -126,9 +126,8 @@ def collect(browser, timeout, solution):
                             except queue.Empty:
                                 if proc.poll() is not None:
                                     tail = log_path.read_bytes()[-1500:].decode("utf-8", "replace")
-                                    raise RuntimeError(f"Browser exited ({proc.returncode}). {tail}")
-                        raise RuntimeError(f"Evaluator timed out after {timeout}s. "
-                                           "Check the submission for a stalled load or animation loop.")
+                                    raise RuntimeError(f"浏览器已退出（退出码 {proc.returncode}）。{tail}")
+                        raise RuntimeError(f"评测超时（{timeout} 秒），请检查场景加载或动画循环是否卡住。")
                     finally:
                         if proc.poll() is None:
                             if os.name == "nt":
@@ -160,7 +159,7 @@ def main():
     parser.set_defaults(solution="default")
     args = parser.parse_args()
     if args.timeout < 1:
-        parser.error("--timeout must be positive")
+        parser.error("--timeout 必须大于零")
     try:
         payload = collect(find_browser(args.browser), args.timeout, args.solution)
         if "error" in payload:
@@ -169,7 +168,7 @@ def main():
         print(report)
         return 0 if passed else 1
     except (OSError, RuntimeError, KeyError, ValueError, TypeError) as exc:
-        print(f"Evaluation error: {exc}", file=sys.stderr)
+        print(f"评测出错：{exc}", file=sys.stderr)
         return 2
 
 
