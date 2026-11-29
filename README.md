@@ -33,6 +33,11 @@ how to serve:
 
 python -m http.server 8000 --bind 127.0.0.1
 
+打开 [本地动画对比页](http://127.0.0.1:8000/) 可同时预览原动画和六个适配结果。
+
+## GitHub Pages
+
+将页面提交并推送到 `main`。在仓库的 **Settings → Pages** 中选择 **Deploy from a branch**，指定 `main` 和 `/(root)` 后保存。后续推送到 `main` 会自动更新页面。首次发布完成后，从 Pages 设置打开站点，默认地址为 [动画对比页](https://chengzl18.github.io/game-dev-anim-test/)。
 
 ## 发题与评测
 

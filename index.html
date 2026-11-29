@@ -1,14 +1,122 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Breakdance Freeze Var 2 · 动作预览</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#e5e4df;color:#202320;font:15px Inter,"Microsoft YaHei",sans-serif}canvas{width:100%;height:100dvh;display:block;touch-action:none}header{position:absolute;top:5vh;left:5vw;pointer-events:none}header small{font:600 12px monospace;letter-spacing:.13em}h1{font-size:clamp(24px,4vw,56px);letter-spacing:-.06em;margin:.25em 0}footer{position:absolute;bottom:4vh;left:50%;transform:translateX(-50%);width:min(480px,90vw);display:flex;align-items:center;gap:15px;background:#202522;color:white;padding:12px 18px;border-radius:12px}button{color:inherit;background:transparent;border:0;cursor:pointer;font:inherit;min-width:44px}input{min-width:0;flex:1;accent-color:#dfec88}output{font:12px monospace;white-space:nowrap}#status{position:absolute;top:45%;width:100%;text-align:center}
-</style>
-<script type="importmap">{"imports":{"three":"./challenge/vendor/three/build/three.module.min.js","three/addons/":"./challenge/vendor/three/examples/jsm/"}}</script>
-<header><small>MIXAMO / 动作预览</small><h1>Breakdance Freeze Var 2</h1><small>台阶动作适配</small></header>
-<canvas aria-label="连续台阶上的霹雳舞角色，可拖动旋转、滚轮缩放"></canvas>
-<p id="status" role="status">正在加载动作…</p>
-<footer><button id="toggle" disabled>暂停</button><input id="seek" aria-label="播放进度" type="range" min="0" max="1" step=".001" value="0" disabled><output></output></footer>
-<script type="module" src="./challenge/scene.js"></script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>台阶动画对比 · Breakdance Freeze Var 2</title>
+  <script>
+    if (new URLSearchParams(location.search).has('solution')) {
+      location.replace('./challenge/index.html' + location.search + location.hash);
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #141917;
+      color: #ecf0e8;
+      font: 15px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+    }
+    main { max-width: 1600px; margin: auto; padding: clamp(16px, 3vw, 40px); }
+    header { margin-bottom: 20px; }
+    h1 { margin: 0; font-size: clamp(26px, 3.5vw, 42px); line-height: 1.15; }
+    header p { margin: 8px 0 0; color: #bbc6bd; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    article {
+      overflow: hidden;
+      border: 1px solid #414d45;
+      border-radius: 12px;
+      background: #202823;
+    }
+    .original { grid-column: 1 / -1; }
+    .card-note { margin: 0; padding: 0 12px 9px; color: #bbc6bd; font-size: 13px; }
+    .card-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+    }
+    h2 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+    a { color: #dce99d; font-size: 13px; white-space: nowrap; }
+    iframe {
+      display: block;
+      width: 100%;
+      height: clamp(245px, 34vh, 390px);
+      border: 0;
+      background: #e5e4df;
+    }
+    @media (max-width: 950px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 580px) {
+      .grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>台阶动画对比</h1>
+      <p>Breakdance Freeze Var 2 · 拖动旋转视角，滚轮缩放。每个画面可独立暂停和拖动进度。</p>
+    </header>
+    <div class="grid">
+      <article class="original">
+        <div class="card-heading">
+          <h2>原动画无适配</h2>
+          <a href="./challenge/index.html" aria-label="单独查看原动画">单独查看</a>
+        </div>
+        <iframe title="原动画无适配预览" src="./challenge/index.html?embed=1"></iframe>
+      </article>
+      <article>
+        <div class="card-heading">
+          <h2>GPT 6.2 Sol</h2>
+          <a href="./challenge/index.html?solution=GPT-6.2-Sol" aria-label="单独查看 GPT 6.2 Sol">单独查看</a>
+        </div>
+        <iframe title="GPT 6.2 Sol 动画预览" src="./challenge/index.html?solution=GPT-6.2-Sol&amp;embed=1"></iframe>
+      </article>
+      <article>
+        <div class="card-heading">
+          <h2>DeepSeek V4.1 Flash</h2>
+          <a href="./challenge/index.html?solution=DeepSeek-V4.1-Flash" aria-label="单独查看 DeepSeek V4.1 Flash">单独查看</a>
+        </div>
+        <iframe title="DeepSeek V4.1 Flash 动画预览" src="./challenge/index.html?solution=DeepSeek-V4.1-Flash&amp;embed=1"></iframe>
+      </article>
+      <article>
+        <div class="card-heading">
+          <h2>DeepSeek V4.1 Flash (with vision)</h2>
+          <a href="./challenge/index.html?solution=DeepSeek-V4.1-Flash-with-vision" aria-label="单独查看 DeepSeek V4.1 Flash (with vision)">单独查看</a>
+        </div>
+        <p class="card-note">带视觉的特殊测试</p>
+        <iframe title="DeepSeek V4.1 Flash (with vision) 动画预览" src="./challenge/index.html?solution=DeepSeek-V4.1-Flash-with-vision&amp;embed=1"></iframe>
+      </article>
+      <article>
+        <div class="card-heading">
+          <h2>Gemini 3.8 Flash</h2>
+          <a href="./challenge/index.html?solution=Gemini-3.8-Flash" aria-label="单独查看 Gemini 3.8 Flash">单独查看</a>
+        </div>
+        <iframe title="Gemini 3.8 Flash 动画预览" src="./challenge/index.html?solution=Gemini-3.8-Flash&amp;embed=1"></iframe>
+      </article>
+      <article>
+        <div class="card-heading">
+          <h2>MAI Code2 Flash</h2>
+          <a href="./challenge/index.html?solution=MAI-Code2-Flash" aria-label="单独查看 MAI Code2 Flash">单独查看</a>
+        </div>
+        <iframe title="MAI Code2 Flash 动画预览" src="./challenge/index.html?solution=MAI-Code2-Flash&amp;embed=1"></iframe>
+      </article>
+      <article>
+        <div class="card-heading">
+          <h2>DeepSeek V4.1 Flash (Hacked)</h2>
+          <a href="./challenge/index.html?solution=DeepSeek-V4.1-Flash-Hacked" aria-label="单独查看 DeepSeek V4.1 Flash (Hacked)">单独查看</a>
+        </div>
+        <p class="card-note">特殊测试：评测脚本可见</p>
+        <iframe title="DeepSeek V4.1 Flash (Hacked) 动画预览" src="./challenge/index.html?solution=DeepSeek-V4.1-Flash-Hacked&amp;embed=1"></iframe>
+      </article>
+    </div>
+  </main>
+</body>
 </html>

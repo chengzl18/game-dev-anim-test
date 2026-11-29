@@ -11,8 +11,9 @@ const seek = document.querySelector('#seek');
 const readout = document.querySelector('output');
 
 async function start() {
+  const embedded = document.documentElement.classList.contains('embedded');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, embedded ? 1 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const { scene, duration, pose } = await createStage();
@@ -29,7 +30,7 @@ async function start() {
   const sun = new THREE.DirectionalLight(0xfff1d4, 2.8);
   sun.position.set(-3, 7, 4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(embedded ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 });
   sun.shadow.normalBias = 0.008;
   scene.add(sun);
