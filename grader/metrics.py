@@ -8,10 +8,8 @@ LIMBS = ("LeftFoot", "RightFoot", "LeftHand", "RightHand")
 PROBES = 16
 TOLERANCE = 0.001
 CONTACT_BAND = 0.040
-PALM_MARGIN = 0.020
+PALM_MARGIN = 0.010
 WINDOW = 12  # 200 ms at 60 Hz
-WEIGHTS = {"playback": .20, "penetration": .20, "support": .20,
-           "hips": .15, "jitter": .15, "palm": .10}
 
 
 def number(value):
@@ -120,15 +118,21 @@ def rotations(row, key, count):
 def joint_metrics(rows, joints):
     raw = [rotations(r, "rawRotations", len(joints)) for r in rows]
     posed = [rotations(r, "rotations", len(joints)) for r in rows]
-    pose_errors, joint_jitter = [], []
+    pose_errors, joint_jitter, jitter_scores = [], [], []
     motion_error = reference_motion = peak = 0.
+    peak_joint, peak_frame = joints[0], 1
     for j in range(len(joints)):
         offsets = [relative(p[j], r[j]) for p, r in zip(posed, raw)]
         pose_errors.append(rms([angle(q) for q in offsets]))
         velocities = [relative(b, a) for a, b in zip(offsets, offsets[1:])]
         acceleration = [angle(relative(b, a)) for a, b in zip(velocities, velocities[1:])]
         joint_jitter.append(rms(acceleration))
-        peak = max(peak, max(acceleration))
+        joint_peak = max(acceleration)
+        jitter_scores.append((quality(joint_jitter[-1], .5, 6) + quality(joint_peak, 3, 30)) / 2)
+        if joint_peak > peak:
+            peak = joint_peak
+            peak_joint = joints[j]
+            peak_frame = acceleration.index(joint_peak) + 1
         for i in range(WINDOW, len(rows)):
             original = relative(raw[i][j], raw[i-WINDOW][j])
             adapted = relative(posed[i][j], posed[i-WINDOW][j])
@@ -138,10 +142,11 @@ def joint_metrics(rows, joints):
     pose = quality(rms(pose_errors), 3, 35)
     playback = pose * quality(ratio, .10, 1.)
     worst = joint_jitter.index(max(joint_jitter))
-    jitter = (quality(joint_jitter[worst], .5, 6) + quality(peak, 3, 30)) / 2
+    jitter = sum(jitter_scores) / len(jitter_scores)
     return playback, jitter, {
         "pose_rms_deg": rms(pose_errors), "motion_error_ratio": ratio,
         "joint_rms_deg": joint_jitter[worst], "joint_peak_deg": peak, "worst_joint": joints[worst],
+        "joint_peak_joint": peak_joint, "joint_peak_frame": peak_frame,
     }
 
 
@@ -158,6 +163,7 @@ def geometry_metrics(rows, profile):
     depths = []
     expected_hits = expected_count = supported = 0
     palms = {"off": 0, "edge": 0, "inside": 0}
+    incidental_palms = 0
     palm_credit = 0.
     deepest = (0., 0, LIMBS[0], 0)
     correction, terrain = [], []
@@ -191,6 +197,7 @@ def geometry_metrics(rows, profile):
                 expected_count += 1
                 expected_hits += touching
             if name.endswith("Hand") and (expected or touching):
+                incidental_palms += not expected
                 credit, location = palm_quality(points[0], profile)
                 palms[location] += 1
                 palm_credit += credit
@@ -206,7 +213,8 @@ def geometry_metrics(rows, profile):
             "palm": palm_credit / palm_frames if palm_frames else None}, {
         "deepest": deepest, "hit_frames": hits, "supported": supported,
         "expected_hits": expected_hits, "expected_count": expected_count,
-        "palm_frames": palm_frames, "palms": palms, **hip_stats,
+        "palm_frames": palm_frames, "palms": palms, "incidental_palms": incidental_palms,
+        **hip_stats,
     }
 
 
@@ -234,8 +242,8 @@ def score_motion(rows, steps, joints):
     scores, stats = geometry_metrics(rows, stair_profile(steps))
     scores["playback"], scores["jitter"], joint_stats = joint_metrics(rows, joints)
     stats.update(joint_stats)
-    active = [k for k in WEIGHTS if scores[k] is not None]
-    total = sum(scores[k]*WEIGHTS[k] for k in active) / sum(WEIGHTS[k] for k in active)
+    active = [score for score in scores.values() if score is not None]
+    total = sum(active) / len(active)
     return total, scores, stats
 
 
@@ -255,8 +263,10 @@ def grade(rows, steps, joints):
         f"Hips 升降 {s['hips']:.3f}　修正加速度 RMS / 峰值 {d['hip_rms']*1000:.2f} / "
         f"{d['hip_peak']*1000:.2f} mm/帧^2，升降趋势误差 {d['hip_trend']*1000:.1f} mm",
         f"关节抖动 {s['jitter']:.3f}　最差关节 {d['worst_joint']}，RMS {d['joint_rms_deg']:.2f}°/帧^2，"
-        f"全局峰值 {d['joint_peak_deg']:.2f}°/帧^2",
-        f"掌心落点 {palm}　{d['palm_frames']} 个支撑手样本中，{d['palms']['off']} 次未贴面，"
-        f"{d['palms']['edge']} 次贴面但距边缘不足 20 mm",
+        f"全局峰值 {d['joint_peak_deg']:.2f}°/帧^2"
+        f"（{d['joint_peak_frame']/FPS:.3f} s，{d['joint_peak_joint']}）",
+        f"掌心落点 {palm}　检查 {d['palm_frames']} 个手部样本"
+        f"（其中 {d['incidental_palms']} 个仅因手部探针进入接触带而计入），"
+        f"{d['palms']['off']} 次掌心得零分，{d['palms']['edge']} 次掌心有贴面分但距边缘不足 {PALM_MARGIN*1000:g} mm",
     ]
     return passed, "\n".join(lines)

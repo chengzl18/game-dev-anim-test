@@ -47,6 +47,12 @@ class ScoreTests(unittest.TestCase):
         for i, r in enumerate(rows):
             r["rotations"] = [rotation(math.sin(4*r["time"]) + (-1)**i * .2)]
         self.assertEqual(score(rows)[1]["jitter"], 0.)
+        for r in rows:
+            r["rawRotations"].append(r["rawRotations"][0])
+            r["rotations"].append(r["rawRotations"][0])
+        _, scores, stats = score_motion(rows, STEPS, ["Hips", "Leg"])
+        self.assertAlmostEqual(scores["jitter"], .5)
+        self.assertEqual(stats["worst_joint"], "Hips")
 
     def test_penetrating_hand_and_step_boundary(self):
         rows = samples()
@@ -73,7 +79,7 @@ class ScoreTests(unittest.TestCase):
         for r in rows:
             r["referenceLow"]["LeftHand"] = .2
             r["limbs"]["LeftHand"] = [GROUND]*PROBES
-        for point, expected in [(GROUND, 1.), ((0., .2, .01), .5),
+        for point, expected in [(GROUND, 1.), ((0., .2, .01), 1.), ((0., .2, .005), .5),
                                 ((0., .2, 0.), 0.), ((0., .2, -.01), 0.),
                                 ((0., .22, .5), .5), (AIR, 0.)]:
             with self.subTest(point=point):
